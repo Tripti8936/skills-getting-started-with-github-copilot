@@ -23,6 +23,8 @@ def test_signup_rejects_duplicate_and_accepts_new_student(monkeypatch):
     assert duplicate_response.json()["detail"] == "Student is already signed up"
     assert new_signup_response.status_code == 200
     assert "another.student@mergington.edu" in activity["participants"]
+    refreshed_activities = client.get("/activities").json()
+    assert "another.student@mergington.edu" in refreshed_activities["Chess Club"]["participants"]
 
 
 def test_additional_activities_are_available():
@@ -37,3 +39,35 @@ def test_additional_activities_are_available():
         "Debate Team",
         "Science Club",
     }.issubset(response.json())
+
+
+def test_unregister_removes_participant(monkeypatch):
+    activity = activities["Chess Club"]
+    monkeypatch.setitem(activity, "participants", ["student@mergington.edu"])
+
+    response = client.delete(
+        "/activities/Chess Club/signup",
+        params={"email": "student@mergington.edu"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["message"] == "Unregistered student@mergington.edu from Chess Club"
+    assert "student@mergington.edu" not in activity["participants"]
+
+
+def test_unregister_returns_404_for_missing_activity_or_participant():
+    missing_activity_response = client.delete(
+        "/activities/Unknown Club/signup",
+        params={"email": "student@mergington.edu"},
+    )
+    missing_participant_response = client.delete(
+        "/activities/Chess Club/signup",
+        params={"email": "student@mergington.edu"},
+    )
+
+    assert missing_activity_response.status_code == 404
+    assert missing_activity_response.json()["detail"] == "Activity not found"
+    assert missing_participant_response.status_code == 404
+    assert missing_participant_response.json()["detail"] == (
+        "Student is not signed up for this activity"
+    )
